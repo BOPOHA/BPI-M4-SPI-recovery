@@ -1,0 +1,6 @@
+/bin/
+/.idea/
+/bpi-m4-usb-recovery
+/private/
+*.bin
+*.tmp

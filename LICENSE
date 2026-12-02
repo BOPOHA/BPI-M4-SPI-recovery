@@ -1,0 +1,39 @@
+BOPOHA Non-Commercial License 1.0
+
+Copyright (c) 2026 BOPOHA contributors.
+
+This license applies to the original BOPOHA code and documentation in this
+repository. Third-party material keeps its own license, as stated below.
+
+Permission is granted, free of charge, to use, copy, modify, and redistribute
+this software in source or binary form for non-commercial purposes only.
+Keep this license and all applicable third-party notices with each copy.
+State any changes. Modified BOPOHA code must keep these terms.
+
+Commercial use is not permitted without prior written permission from the
+BOPOHA copyright holders. Commercial use includes sale, paid distribution,
+paid services that use this software, and use in a business for commercial
+benefit. A free download does not grant permission for commercial use.
+
+This is a source-available license. It is not an open-source license.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF
+OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Third-party terms
+
+The USB protocol reference is xiaoabiao/rtd129x-usb-flasher at revision
+f4e194eff29a0c42f04723c284ee41ba5a75cd9b. Its MIT notice is retained in
+licenses/RTD-USB-Flasher-MIT.txt. The non-commercial restriction does not
+remove any rights granted by MIT for that third-party material.
+
+Go runtime code retains the terms in licenses/Go-LICENSE.txt and
+licenses/Go-PATENTS.txt. These notices accompany each built executable.
+
+Vendor SPI images, header keys, and DDR settings are not distributed in
+this repository. This license grants no rights to those files.
