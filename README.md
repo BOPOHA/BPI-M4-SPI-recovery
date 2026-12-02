@@ -3,45 +3,67 @@
 Use `bpi-m4-usb-recovery` on a Linux computer to install BOPOHA SPI,
 update its loader, or restore a saved complete image through Realtek USB rescue.
 The board does not need Linux or an SD card during programming.
-The command is named `restore` for all three operations.
 Use it on a BPI-M4 with **2 GiB DDR4 RAM** and a 16 MiB NOR chip.
-SPI restoration and Fedora boot from SD passed on this board variant.
-A separate test of first installation or a routine USB update has not been recorded.
-Other RAM variants are not supported. eMMC support is deferred.
+Other RAM variants and eMMC writes are not supported.
 
-The tool needs a trusted complete SPI image and an original backup from
-the same board. USB SPI readback is not available. The tool cannot make a
-new backup from a board that cannot boot.
-The complete image layout is specified in
+Version **1.1.0 or later** supplies `prepare`, `build`, and `flash`.
+`prepare` downloads checked public vendor files and the latest signed BOPOHA
+firmware RPM, then builds a complete image. `build` selects a `stock` or
+`bopoha` loader from local inputs. `flash` checks and programs that stage.
+No board backup is required. These images erase the factory area.
+The existing `restore` command preserves data from a saved board image.
+USB SPI readback is not available.
+
+**Public-file image boot still needs a board test.** Host checks pass for
+both profiles. The recorded USB restore and SD boot test used a saved board
+image. It did not test these new public-file images.
+
+The complete layout is specified in
 [SPI image format](https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/SPI-IMAGE-FORMAT.md).
 
 ## Install or update BOPOHA SPI
 
-Follow [USB SPI installation, updates, and recovery](https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/USB-SPI-INSTALL.md)
-for the complete procedure on a laptop or another Linux computer.
+Follow [USB SPI installation](https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/USB-SPI-INSTALL.md)
+for all requirements and exact host commands.
 
-1. Prepare the SD card with [BPI-M4-IMAGE](https://github.com/BOPOHA/BPI-M4-IMAGE).
-   This writes the SD card. It does not program the board's SPI chip.
-2. Save a complete backup from this board while it can boot.
-   Use [Linux MTD preparation](https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/SPI-INSTALL.md#program-bopoha-spi)
-   or [UART capture](https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/RECOVERY.md#capture-the-original-chip).
-   USB SPI readback is not available.
-3. Get the latest published `bpi-m4-spi` firmware and prepare a complete
-   `TARGET.BIN` with `bpi-m4-spi prepare` or `prepare-files`.
-   On an x86_64 laptop, use a host build of the file preparation command.
-   The [USB guide](https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/USB-SPI-INSTALL.md#download-the-latest-published-firmware)
-   gives download, extraction, and preparation commands.
-4. Check the local plan with `restore` below. Use `TARGET.BIN` as `--image`
-   and the trusted backup from this board as `--backup`.
-5. With SPI USB rescue available, remove the SD card and program SPI with
-   `restore ... --write --device PATH`. Confirm SPI initialization through UART.
-6. After programming completes, power off. Insert the prepared SD card,
-   keep SW2 at 0, disconnect USB data, and test boot through UART.
+Install the latest `bpi-m4-spi-recovery` RPM from COPR. Then run:
 
-To recover a failed loader, use a saved complete working image as `--image`
-instead of a new target. The same checks and USB write procedure apply.
-A firmware RPM contains a loader component, not a complete SPI image.
-Do not give `uboot.bin` to `restore`.
+```sh
+bpi-m4-usb-recovery --version
+bpi-m4-usb-recovery prepare --output ./spi-update
+bpi-m4-usb-recovery flash --stage ./spi-update/bopoha
+bpi-m4-usb-recovery list
+```
+
+Require version 1.1.0 or later. The flash command above checks the plan only.
+To write, select the current USB device path and add:
+
+```sh
+bpi-m4-usb-recovery flash --stage ./spi-update/bopoha \
+  --write --device /dev/bus/usb/BBB/DDD
+```
+
+Replace the USB path. Confirm `start spi init.` through UART after the first
+chunk. Keep power connected until completion. Then power off, insert the
+matching SD card, set SW2 to 0, disconnect USB data, and test boot.
+Use a new work directory for each later update.
+
+To build the stock loader from the same downloaded inputs:
+
+```sh
+bpi-m4-usb-recovery build --work ./spi-update --profile stock
+bpi-m4-usb-recovery flash --stage ./spi-update/stock
+```
+
+For a stock-only download, use `prepare --profile stock --output NEW_DIR`.
+Stock uses vendor U-Boot for the original two-stage SD path. BOPOHA uses its
+own SD boot path. Neither profile installs a kernel. Kernel versions such
+as 5.9 and 7.x belong to the SD system, not to an SPI profile.
+
+Use the [backup reference](https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/USB-SPI-REFERENCE.md)
+and `restore` to preserve saved factory settings or restore exact saved
+contents. `prepare-install` and `install` remain available for manual inputs.
+Do not give a raw loader component to `install`, `flash`, or `restore`.
 
 **SW2 at 1 exposes USB rescue, but SPI programming in that mode is untested.**
 A USB descriptor probe passed at SW2 position 1. It sent no Realtek command
@@ -50,7 +72,8 @@ with SW2 at 0, without the BOOT key held.
 Removing an SD card alone does not establish rescue mode.
 Use the [Linux MTD updater](https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/SPI-INSTALL.md)
 on a working board if SPI rescue is unavailable. Do not erase a working
-loader to force rescue. SW2 position 1 is not part of this SPI procedure.
+loader to force rescue. SPI programming at SW2 position 1 still needs a test. At either position,
+the CLI requires UART confirmation of SPI initialization before it continues.
 
 ## Names
 
@@ -131,6 +154,14 @@ Use `./bin/bpi-m4-usb-recovery` instead of `bpi-m4-usb-recovery` for a local bui
 | `list` | Read sysfs and list Realtek `0bda:1195` device paths. |
 | `probe [--device PATH] [--timeout 2s]` | Read standard USB descriptors. No RAM or flash write. |
 | `image-check --image FILE --header-key FILE --sha256 HASH` | Check a local complete SPI image. No board access. |
+| `prepare --output NEW_DIR [--profile bopoha\|stock]` | Download checked public inputs and build a complete stage. No board access. |
+| `build --work DIR --profile stock` | Build the stock loader stage from local inputs. No board access. |
+| `flash --stage DIR` | Check all stage files and the complete image. No board access. |
+| `flash --stage DIR --write --device PATH` | Set up RAM, then erase and program all SPI. |
+| `prepare-install --help` | Show public-file image preparation arguments. |
+| `prepare-install ...` | Build an image from checked public components and packed BOPOHA U-Boot. Local files only. |
+| `install ...` | Check a public-file image and an erased factory area. No board access. |
+| `install ... --write --device PATH` | Set up RAM, then erase and program all SPI. No backup required. |
 | `restore --help` | Show the restore arguments. |
 | `restore ...` | Check files and print the plan. No board access. |
 | `restore ... --write --device PATH` | Load DDR settings into RAM, then erase and program all SPI. |
@@ -175,7 +206,7 @@ and U-Boot SHA256 padding and digest. ROM, board parameters, DDR records,
 FSBL records, and factory data must match the backup.
 A raw U-Boot component is not a complete recovery image.
 
-## Restore SPI and boot from SD
+## Restore SPI from a saved board image and boot from SD
 
 1. Check the local restore plan. Replace each file and hash placeholder.
 
@@ -217,11 +248,15 @@ chain works.
 ## Source and checks
 
 `main.go` is the entry point. `internal/usb` contains the CLI, image checks,
-DDR setup, USB transport, and SPI restore code. Tests use files and fake
-USB sessions. `make test` does not access a board.
+DDR setup, USB transport, public install checks, and SPI restore code.
+Tests use files and fake USB sessions. `make test` does not access a board.
 Run it after changes to image checks, command frames, or transfer order.
 The RPM checks also test the packaged CLI with synthetic images and
 verify the installed udev rule. No check accesses a board.
+Optional public-file integration tests use
+`BPI_M4_PUBLIC_VENDOR_DIR` and `BPI_M4_PUBLIC_LOADER`. Set them to the vendor
+directory and packed BOPOHA loader, then run `make test`. They check actual
+image assembly and reject changed boot components, loader data, and factory data.
 Keep private images, keys, logs, and build output outside source releases.
 
 ## Repositories

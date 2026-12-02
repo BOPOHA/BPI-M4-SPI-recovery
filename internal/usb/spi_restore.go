@@ -256,10 +256,28 @@ UART SPI initialization confirmation is required after the first chunk.
 eMMC writes are not supported. USB readback is not available.
 `
 
+const installUsage = `Usage: bpi-m4-usb-recovery install --image FILE --header-key FILE --sha256 HASH
+       --settings FILE --ram-gib 2 [--write --device /dev/bus/usb/BBB/DDD]
+Use only an image from prepare-install. No board backup is required.
+Factory settings will be erased. This new image needs a board boot test.
+Without --write: check files only. No USB or board operation.
+With --write: load DDR settings and program all 16 MiB of NOR SPI.
+UART SPI initialization confirmation is required after the first chunk.
+eMMC writes are not supported. USB readback is not available.
+`
+
 func runRestore(args []string, out, errout io.Writer) int {
-	fs := flag.NewFlagSet("restore", flag.ContinueOnError)
+	return runSPIProgram(args, out, errout, false)
+}
+
+func runSPIProgram(args []string, out, errout io.Writer, install bool) int {
+	command, help := "restore", restoreUsage
+	if install {
+		command, help = "install", installUsage
+	}
+	fs := flag.NewFlagSet(command, flag.ContinueOnError)
 	fs.SetOutput(errout)
-	fs.Usage = func() { fmt.Fprint(errout, restoreUsage) }
+	fs.Usage = func() { fmt.Fprint(errout, help) }
 	imagePath := fs.String("image", "", "complete recovery SPI image")
 	backupPath := fs.String("backup", "", "complete original backup from this board")
 	keyPath := fs.String("header-key", "", "16-byte SPI header key file")
@@ -275,7 +293,11 @@ func runRestore(args []string, out, errout io.Writer) int {
 		}
 		return 1
 	}
-	if fs.NArg() != 0 || *imagePath == "" || *backupPath == "" || *keyPath == "" || *hash == "" || *backupHash == "" || *settingsPath == "" || *ram != 2 || *write && *path == "" || !*write && *path != "" {
+	if install && (*backupPath != "" || *backupHash != "") {
+		fs.Usage()
+		return 1
+	}
+	if fs.NArg() != 0 || *imagePath == "" || (!install && *backupPath == "") || *keyPath == "" || *hash == "" || (!install && *backupHash == "") || *settingsPath == "" || *ram != 2 || *write && *path == "" || !*write && *path != "" {
 		fs.Usage()
 		return 1
 	}
@@ -284,9 +306,12 @@ func runRestore(args []string, out, errout io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
-	backup, err := readRegularFile(*backupPath, spiCapacity)
-	if err != nil {
-		return fail(err)
+	var backup []byte
+	if !install {
+		backup, err = readRegularFile(*backupPath, spiCapacity)
+		if err != nil {
+			return fail(err)
+		}
 	}
 	key, err := readRegularFile(*keyPath, 16)
 	if err != nil {
@@ -296,12 +321,22 @@ func runRestore(args []string, out, errout io.Writer) int {
 	if err != nil {
 		return fail(err)
 	}
-	p, err := prepareSPI(image, backup, key, settings, *hash, *backupHash)
+	var p preparedSPI
+	if install {
+		p, err = prepareInstall(image, key, settings, *hash)
+	} else {
+		p, err = prepareSPI(image, backup, key, settings, *hash, *backupHash)
+	}
 	if err != nil {
 		return fail(err)
 	}
 	fmt.Fprintf(out, "Recovery image SHA256: %s\n", p.hash)
-	fmt.Fprintln(out, "Image and original backup checks passed. Saved ROM, board parameters, DDR, FSBL, and factory area match.")
+	if install {
+		fmt.Fprintln(out, "Public 2 GiB ROM, parameters, DDR, and FSBL checks passed. Factory settings will be erased.")
+		fmt.Fprintln(out, "This new image needs a board boot test.")
+	} else {
+		fmt.Fprintln(out, "Image and original backup checks passed. Saved ROM, board parameters, DDR, FSBL, and factory area match.")
+	}
 	fmt.Fprintln(out, "Plan: original 2 GiB DDR4 settings, first-chunk UART SPI confirmation, then the complete 16 MiB SPI restore at offset 0.")
 	fmt.Fprintln(out, "The final chunk can erase the full SPI chip. USB readback is unavailable. Stop if UART selects eMMC.")
 	if !*write {

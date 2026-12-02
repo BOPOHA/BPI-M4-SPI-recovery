@@ -4,11 +4,11 @@
 %global _buildshell /bin/bash
 
 Name: bpi-m4-spi-recovery
-Version: 1.0
+Version: 1.1.0
 Source99: source-revision
 %global source_revision %(cat %{SOURCE99} 2>/dev/null || printf unknown)
-Release: 2.git%{source_revision}%{?dist}
-Summary: USB SPI recovery for the Banana Pi M4
+Release: 1.git%{source_revision}%{?dist}
+Summary: USB SPI installation and recovery for the Banana Pi M4
 License: BSD-3-Clause AND MIT
 URL: https://github.com/BOPOHA/BPI-M4-SPI-recovery
 Source0: bpi-m4-spi-recovery.tar.gz
@@ -19,15 +19,26 @@ BuildRequires: binutils
 BuildRequires: coreutils
 BuildRequires: systemd-rpm-macros
 BuildRequires: systemd-udev
+Requires: dnf5
+Requires: dnf5-plugins
+Requires: rpm
+Requires: ca-certificates
 Requires: systemd-udev
+Requires: dnf5
+Requires: dnf5-plugins
+Requires: rpm
+Requires: ca-certificates
 
 %description
-One static Go command for USB SPI recovery on the BPI-M4 with 2 GiB DDR4.
-It needs trusted complete images from the same board. Vendor images and DDR
-settings are not included. The udev rule grants access to the active local
-user and disables USB autosuspend for Realtek 0bda:1195 rescue devices.
-The user must request a write and confirm SPI initialization through UART.
-Installation does not send USB commands or program SPI. eMMC is not supported.
+One static Go command for USB SPI installation and recovery on the BPI-M4
+with 2 GiB DDR4. Prepare downloads checked public vendor files and the latest
+BOPOHA firmware RPM. Build selects the stock or BOPOHA SPI loader. Flash
+programs the prepared image. No board backup is required for a public-file
+image; its factory area is erased. The existing restore command preserves
+saved board data. Public-file image boot still needs a board test.
+The udev rule grants access to the active local user and disables USB
+autosuspend for Realtek 0bda:1195. A write needs an explicit request and
+UART SPI confirmation. Installation does not access the board. No eMMC writes.
 
 %prep
 %setup -q -n bpi-m4-spi-recovery
@@ -69,6 +80,11 @@ printf 'PASS: native static CLI; image and transfer regressions; packaged CLI ch
 %{_udevrulesdir}/99-bpi-m4-spi-recovery.rules
 
 %changelog
+* Thu Dec 03 2026 Anatolii Vorona <vorona.tolik@gmail.com> - 1.1.0-1
+- Download checked inputs and prepare complete public-file SPI images.
+- Build stock or BOPOHA SPI and flash a checked stage without a board backup.
+- Keep backup-based restoration and UART SPI confirmation.
+
 * Wed Dec 02 2026 Anatolii Vorona <vorona.tolik@gmail.com> - 1.0-2
 - Validate SPI record bounds and key setup errors.
 - Use the canonical Go module path and versioned local builds.

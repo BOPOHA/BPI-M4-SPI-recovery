@@ -9,15 +9,25 @@ import (
 	"time"
 )
 
-const usage = `Usage: bpi-m4-usb-recovery list
+const usage = `Usage: bpi-m4-usb-recovery prepare --output NEW_DIR [--profile bopoha|stock]
+       bpi-m4-usb-recovery build --work DIR [--profile bopoha|stock]
+       bpi-m4-usb-recovery flash --stage DIR [--write --device PATH]
+       bpi-m4-usb-recovery list
        bpi-m4-usb-recovery probe [--device /dev/bus/usb/BBB/DDD] [--timeout 2s]
        bpi-m4-usb-recovery image-check --image FILE --header-key FILE --sha256 HASH
+       bpi-m4-usb-recovery prepare-install --help
+       bpi-m4-usb-recovery install --help
        bpi-m4-usb-recovery restore --help
        bpi-m4-usb-recovery wait-spi --device /dev/bus/usb/BBB/DDD
        bpi-m4-usb-recovery --version
+prepare: download checked inputs and build a public-file SPI image. No board access.
+build: build stock or bopoha SPI from local inputs. No board access.
+flash: check the prepared stage. Add --write to program the complete SPI chip.
 list: identify Realtek 0bda:1195 devices. Do not print serial numbers.
 probe: read standard USB descriptors. No RAM or flash write.
 image-check: check a local SPI image. No USB or board operation.
+prepare-install: build an image from public vendor files. Local files only.
+install: check a public-component image. Add --write to erase and program SPI.
 restore: check a full SPI restore plan. Add --write to erase and program SPI.
 wait-spi: read a pending SPI reply. No RAM or flash command.
 eMMC writes and USB SPI readback are not supported.
@@ -25,6 +35,22 @@ Exit status 2: the pending SPI reply did not arrive. Keep board power connected.
 `
 
 func Run(args []string, out, errout io.Writer) int {
+	if len(args) > 0 {
+		switch args[0] {
+		case "prepare":
+			return runWorkflowBuild(args[1:], out, errout, true)
+		case "build":
+			return runWorkflowBuild(args[1:], out, errout, false)
+		case "flash":
+			return runFlash(args[1:], out, errout)
+		}
+	}
+	if len(args) > 0 && args[0] == "prepare-install" {
+		return runPrepareInstall(args[1:], out, errout)
+	}
+	if len(args) > 0 && args[0] == "install" {
+		return runSPIProgram(args[1:], out, errout, true)
+	}
 	if len(args) > 0 && args[0] == "restore" {
 		return runRestore(args[1:], out, errout)
 	}

@@ -23,6 +23,12 @@ func TestPackagedCLI(t *testing.T) {
 			t.Fatalf("packaged %s: %v: %s", flag, err, out)
 		}
 	}
+	for _, command := range []string{"prepare", "build", "flash"} {
+		out, err := exec.Command(tool, command, "--help").CombinedOutput()
+		if err != nil || !bytes.Contains(out, []byte("Usage: bpi-m4-usb-recovery "+command)) {
+			t.Fatalf("packaged %s help: %v: %s", command, err, out)
+		}
+	}
 	dir := t.TempDir()
 	keyPath, imagePath, settingsPath := filepath.Join(dir, "key"), filepath.Join(dir, "image"), filepath.Join(dir, "settings")
 	image, key := testSPIImage(t, testBootRecord(bytes.Repeat([]byte{0x42}, 640)))
