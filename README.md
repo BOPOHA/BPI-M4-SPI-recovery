@@ -1,8 +1,12 @@
-# BPI-M4 SPI recovery
+# BPI-M4 SPI programming through USB
 
-One static Go CLI restores SPI through the Realtek USB rescue interface.
+Use `bpi-m4-usb-recovery` on a Linux computer to install BOPOHA SPI,
+update its loader, or restore a saved complete image through Realtek USB rescue.
+The board does not need Linux or an SD card during programming.
+The command is named `restore` for all three operations.
 Use it on a BPI-M4 with **2 GiB DDR4 RAM** and a 16 MiB NOR chip.
 SPI restoration and Fedora boot from SD passed on this board variant.
+A separate test of first installation or a routine USB update has not been recorded.
 Other RAM variants are not supported. eMMC support is deferred.
 
 The tool needs a trusted complete SPI image and an original backup from
@@ -10,6 +14,55 @@ the same board. USB SPI readback is not available. The tool cannot make a
 new backup from a board that cannot boot.
 The complete image layout is specified in
 [SPI image format](https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/SPI-IMAGE-FORMAT.md).
+
+## Install or update BOPOHA SPI
+
+Follow [USB SPI installation, updates, and recovery](https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/USB-SPI-INSTALL.md)
+for the complete procedure on a laptop or another Linux computer.
+
+1. Prepare the SD card with [BPI-M4-IMAGE](https://github.com/BOPOHA/BPI-M4-IMAGE).
+   This writes the SD card. It does not program the board's SPI chip.
+2. Save a complete backup from this board while it can boot.
+   Use [Linux MTD preparation](https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/SPI-INSTALL.md#program-bopoha-spi)
+   or [UART capture](https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/RECOVERY.md#capture-the-original-chip).
+   USB SPI readback is not available.
+3. Get the latest published `bpi-m4-spi` firmware and prepare a complete
+   `TARGET.BIN` with `bpi-m4-spi prepare` or `prepare-files`.
+   On an x86_64 laptop, use a host build of the file preparation command.
+   The [USB guide](https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/USB-SPI-INSTALL.md#download-the-latest-published-firmware)
+   gives download, extraction, and preparation commands.
+4. Check the local plan with `restore` below. Use `TARGET.BIN` as `--image`
+   and the trusted backup from this board as `--backup`.
+5. With SPI USB rescue available, remove the SD card and program SPI with
+   `restore ... --write --device PATH`. Confirm SPI initialization through UART.
+6. After programming completes, power off. Insert the prepared SD card,
+   keep SW2 at 0, disconnect USB data, and test boot through UART.
+
+To recover a failed loader, use a saved complete working image as `--image`
+instead of a new target. The same checks and USB write procedure apply.
+A firmware RPM contains a loader component, not a complete SPI image.
+Do not give `uboot.bin` to `restore`.
+
+**SW2 at 1 exposes USB rescue, but SPI programming in that mode is untested.**
+A USB descriptor probe passed at SW2 position 1. It sent no Realtek command
+and wrote no RAM or flash. The confirmed SPI write test used a failed board
+with SW2 at 0, without the BOOT key held.
+Removing an SD card alone does not establish rescue mode.
+Use the [Linux MTD updater](https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/SPI-INSTALL.md)
+on a working board if SPI rescue is unavailable. Do not erase a working
+loader to force rescue. SW2 position 1 is not part of this SPI procedure.
+
+## Names
+
+| Item | Name to use |
+| --- | --- |
+| Repository | `BPI-M4-SPI-recovery` |
+| Fedora RPM | `bpi-m4-spi-recovery` |
+| Host command | `bpi-m4-usb-recovery` |
+
+These are the existing names. Use the RPM name for package installation
+and the command name in the terminal. The tool supports SPI installation,
+updates, and recovery. eMMC writes are not supported.
 
 ## Install the host RPM
 
@@ -20,6 +73,12 @@ Run these installation commands manually in your host terminal:
 sudo dnf copr enable vorona/bpi-m4
 sudo dnf install bpi-m4-spi-recovery
 bpi-m4-usb-recovery --version
+```
+
+To get the latest published host tool, run this command manually:
+
+```sh
+sudo dnf upgrade --refresh bpi-m4-spi-recovery
 ```
 
 The RPM installs `/usr/bin/bpi-m4-usb-recovery` and
@@ -130,7 +189,10 @@ bpi-m4-usb-recovery restore \
 
 2. Disconnect board power and USB. Set **SW2 to 0** for SPI/Linux boot.
    Remove the SD card. Connect UART at 115200 baud, 8N1.
-   Reconnect in USB rescue mode. Run `list` to get the current device path.
+   Connect the board's USB device connection and board power.
+   The tested failed board entered rescue automatically with SW2 at 0.
+   Run `list` to get the current device path. If no `0bda:1195` device appears,
+   stop and check the cable, power, and rescue state. Do not change SW2 to 1.
 3. Run the same restore command with `--write --device PATH` added.
    This command can erase the complete SPI chip. Keep power connected.
 4. After the first chunk, check UART. It must show `start spi init.` and
@@ -145,6 +207,8 @@ bpi-m4-usb-recovery restore \
    Keep SW2 at 0. Disconnect USB data and power on. Check the UART login
    prompt to confirm boot from SD.
 
+The USB operation programs the complete chip. It does not use the Linux
+updater's changed-block method.
 The CLI stops on failed transfers. It does not retry writes or reset USB.
 ROM status `0` does not prove that flash data are correct. USB readback
 was not performed. The UART boot test confirms that the restored boot
@@ -167,8 +231,8 @@ Keep private images, keys, logs, and build output outside source releases.
 | [COPR](https://github.com/BOPOHA/BPI-M4-COPR) | Kernel, initramfs, board support, and optional Media packages. |
 | [IMAGE](https://github.com/BOPOHA/BPI-M4-IMAGE) | Fedora SD image from published RPMs. |
 | [SPI](https://github.com/BOPOHA/BPI-M4-SPI) | SPI firmware and programming instructions. |
-| [SPI-tools](https://github.com/BOPOHA/BPI-M4-SPI-tools) | Static SPI updater. |
-| [SPI-recovery](https://github.com/BOPOHA/BPI-M4-SPI-recovery) | USB SPI recovery tool for the host computer. |
+| [SPI-tools](https://github.com/BOPOHA/BPI-M4-SPI-tools) | Linux MTD updates and image preparation from files. |
+| [SPI-recovery](https://github.com/BOPOHA/BPI-M4-SPI-recovery) | SPI installation, updates, and recovery through USB. |
 | [binaries](https://github.com/BOPOHA/BPI-M4-binaries) | Vendor recovery inputs and source records. |
 
 ## License
