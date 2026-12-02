@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestRejectResearchCommandsAndInvalidOptionsBeforeUSBAccess(t *testing.T) {
+func TestRejectUnsupportedCommandsAndInvalidOptionsBeforeUSBAccess(t *testing.T) {
 	for _, args := range [][]string{
 		{"ddr"}, {"ram-status"}, {"memory-probe"}, {"reset"},
 		{"probe", "--listen"}, {"probe", "--settings", "unused"},

@@ -7,7 +7,7 @@ Name: bpi-m4-spi-recovery
 Version: 1.0
 Source99: source-revision
 %global source_revision %(cat %{SOURCE99} 2>/dev/null || printf unknown)
-Release: 1.git%{source_revision}%{?dist}
+Release: 2.git%{source_revision}%{?dist}
 Summary: USB SPI recovery for the Banana Pi M4
 License: BSD-3-Clause AND MIT
 URL: https://github.com/BOPOHA/BPI-M4-SPI-recovery
@@ -69,7 +69,11 @@ printf 'PASS: native static CLI; image and transfer regressions; packaged CLI ch
 %{_udevrulesdir}/99-bpi-m4-spi-recovery.rules
 
 %changelog
-* Wed Dec 02 2026 user <user@localhost> - 1.0-1
+* Wed Dec 02 2026 Anatolii Vorona <vorona.tolik@gmail.com> - 1.0-2
+- Validate SPI record bounds and key setup errors.
+- Use the canonical Go module path and versioned local builds.
+
+* Wed Dec 02 2026 Anatolii Vorona <vorona.tolik@gmail.com> - 1.0-1
 - Package the SPI recovery CLI and its USB access rule.
 - Keep the active local user ACL when queued power actions are replaced.
 - Build and check native x86_64 and aarch64 executables in COPR.

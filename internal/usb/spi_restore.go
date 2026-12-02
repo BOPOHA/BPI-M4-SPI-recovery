@@ -29,18 +29,27 @@ type preparedSPI struct {
 }
 
 // The header and bounds must pass checkSPIImage before this function is used.
-func spiRecords(image, key []byte) [3][]byte {
-	cipher, _ := aes.NewCipher(key)
+func spiRecords(image, key []byte) ([3][]byte, error) {
+	var records [3][]byte
+	cipher, err := aes.NewCipher(key)
+	if err != nil {
+		return records, err
+	}
+	if len(image) < spiHeader+96 {
+		return records, errors.New("SPI image is too short for its records")
+	}
 	header := make([]byte, 16)
 	cipher.Decrypt(header, image[spiHeader:spiHeader+16])
-	var records [3][]byte
 	offset := spiHeader + 96
 	for i := range records {
 		length := int(binary.LittleEndian.Uint32(header[4*i:])) + spiRecordTrailer
+		if offset+length > len(image) {
+			return records, errors.New("SPI record exceeds the image")
+		}
 		records[i] = image[offset : offset+length]
 		offset += length
 	}
-	return records
+	return records, nil
 }
 
 func prepareSPI(image, backup, key, settings []byte, hash, backupHash string) (preparedSPI, error) {
@@ -62,7 +71,14 @@ func prepareSPI(image, backup, key, settings []byte, hash, backupHash string) (p
 }
 
 func checkPreservedSPI(image, backup, key []byte) error {
-	targetRecords, backupRecords := spiRecords(image, key), spiRecords(backup, key)
+	targetRecords, err := spiRecords(image, key)
+	if err != nil {
+		return err
+	}
+	backupRecords, err := spiRecords(backup, key)
+	if err != nil {
+		return err
+	}
 	if !bytes.Equal(image[:spiHeader], backup[:spiHeader]) ||
 		!bytes.Equal(targetRecords[0], backupRecords[0]) ||
 		!bytes.Equal(targetRecords[2], backupRecords[2]) ||

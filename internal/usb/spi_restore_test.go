@@ -195,7 +195,10 @@ func TestRestorePreservesBoardDataAcrossDifferentBootloaderSizes(t *testing.T) {
 	if err := checkPreservedSPI(target, original, key); err != nil {
 		t.Fatal(err)
 	}
-	records := spiRecords(target, key)
+	records, err := spiRecords(target, key)
+	if err != nil {
+		t.Fatal(err)
+	}
 	fsblOffset := spiHeader + 96 + len(records[0]) + len(records[1])
 	for _, off := range []int{0, 0x30000, spiHeader + 96, fsblOffset, spiFactory, spiCapacity - 1} {
 		altered := bytes.Clone(target)

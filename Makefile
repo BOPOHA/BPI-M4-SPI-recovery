@@ -1,5 +1,6 @@
 .DEFAULT_GOAL := help
 GO ?= go
+VERSION ?= dev
 COPR_CLI ?= copr-cli
 PROJECT := vorona/bpi-m4
 PACKAGE := bpi-m4-spi-recovery
@@ -15,7 +16,7 @@ help:
 
 tools:
 	mkdir -p bin/licenses
-	$(GO) build -buildvcs=false -trimpath -ldflags='-s -w' -o bin/bpi-m4-usb-recovery .
+	$(GO) build -buildvcs=false -trimpath -ldflags='-s -w -X main.version=$(VERSION)' -o bin/bpi-m4-usb-recovery .
 	cp LICENSE bin/LICENSE
 	cp licenses/*.txt bin/licenses/
 

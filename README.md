@@ -8,6 +8,8 @@ Other RAM variants are not supported. eMMC support is deferred.
 The tool needs a trusted complete SPI image and an original backup from
 the same board. USB SPI readback is not available. The tool cannot make a
 new backup from a board that cannot boot.
+The complete image layout is specified in
+[SPI image format](https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/SPI-IMAGE-FORMAT.md).
 
 ## Install the host RPM
 
@@ -157,6 +159,17 @@ Run it after changes to image checks, command frames, or transfer order.
 The RPM checks also test the packaged CLI with synthetic images and
 verify the installed udev rule. No check accesses a board.
 Keep private images, keys, logs, and build output outside source releases.
+
+## Repositories
+
+| Repository | Product |
+| --- | --- |
+| [COPR](https://github.com/BOPOHA/BPI-M4-COPR) | Kernel, initramfs, board support, and optional Media packages. |
+| [IMAGE](https://github.com/BOPOHA/BPI-M4-IMAGE) | Fedora SD image from published RPMs. |
+| [SPI](https://github.com/BOPOHA/BPI-M4-SPI) | SPI firmware and programming instructions. |
+| [SPI-tools](https://github.com/BOPOHA/BPI-M4-SPI-tools) | Static SPI updater. |
+| [SPI-recovery](https://github.com/BOPOHA/BPI-M4-SPI-recovery) | USB SPI recovery tool for the host computer. |
+| [binaries](https://github.com/BOPOHA/BPI-M4-binaries) | Vendor recovery inputs and source records. |
 
 ## License
 
