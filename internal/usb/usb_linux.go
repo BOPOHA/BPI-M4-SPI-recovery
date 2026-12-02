@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-BOPOHA-NonCommercial AND MIT
+// SPDX-License-Identifier: BSD-3-Clause AND MIT
 package usb
 
 import (

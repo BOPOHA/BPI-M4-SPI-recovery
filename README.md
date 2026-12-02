@@ -9,24 +9,64 @@ The tool needs a trusted complete SPI image and an original backup from
 the same board. USB SPI readback is not available. The tool cannot make a
 new backup from a board that cannot boot.
 
-## Build
+## Install the host RPM
 
-Use Go 1.26 or later on 64-bit Linux. Build locally. Do not use COPR.
-No external Go packages, C libraries, or firmware files are needed to build.
+Use Fedora 45 on an x86_64 or aarch64 recovery computer.
+Run these installation commands manually in your host terminal:
+
+```sh
+sudo dnf copr enable vorona/bpi-m4
+sudo dnf install bpi-m4-spi-recovery
+bpi-m4-usb-recovery --version
+```
+
+The RPM installs `/usr/bin/bpi-m4-usb-recovery` and
+`/usr/lib/udev/rules.d/99-bpi-m4-spi-recovery.rules`.
+Installation does not send USB commands or program SPI.
+The package contains no vendor firmware, DDR file, header key, or board image.
+Reconnect the rescue device after installation so that the rule applies.
+
+The rule grants read and write access to the active local user through
+systemd-logind and `uaccess`. It matches only USB `0bda:1195` and keeps
+`power/control` at `on`. It replaces queued udev run actions with the
+`uaccess` builtin, so queued TLP actions do not suspend this rescue device.
+It contains no user name. An SSH-only session does not receive a local-seat ACL;
+an administrator must grant device access manually in that case.
+
+## Build and maintain
+
+COPR builds the RPM from Git `main`:
+
+```sh
+make configure
+make build
+```
+
+Commit and push before `make build`. Both Fedora 45 chroots are selected:
+`fedora-45-x86_64` and `fedora-45-aarch64`, in `vorona/bpi-m4`.
+The package uses `packaging/bpi-m4-spi-recovery.spec` and source method
+`make_srpm`. The source worker uses `.copr/Makefile` to create the SRPM.
+Do not run that source-worker Makefile on the host or upload a local SRPM.
+Native workers build and check each executable and the installed udev rule.
+
+For local development, use Go 1.26 or later on 64-bit Linux:
 
 ```sh
 make test
-make build
+make tools
 ./bin/bpi-m4-usb-recovery --help
 ```
 
-`bin/` contains the executable and required license notices.
+No external Go packages, C libraries, or firmware files are needed to build.
+`bin/` contains the local executable and required license notices.
 `make clean` removes only `bin/`. It keeps source files and external backups.
+Use `./bin/bpi-m4-usb-recovery` instead of `bpi-m4-usb-recovery` for a local build.
 
 ## Commands
 
 | Command | Operation |
 | --- | --- |
+| `--version` | Show the installed CLI version. |
 | `list` | Read sysfs and list Realtek `0bda:1195` device paths. |
 | `probe [--device PATH] [--timeout 2s]` | Read standard USB descriptors. No RAM or flash write. |
 | `image-check --image FILE --header-key FILE --sha256 HASH` | Check a local complete SPI image. No board access. |
@@ -36,8 +76,9 @@ make build
 | `wait-spi --device PATH` | Read a pending SPI reply. No RAM or flash command. |
 
 Use the current USB path from `list`. Device paths change after reconnect.
-Grant USB access in your host terminal. The CLI does not run privileged
-commands. Disable USB autosuspend for this device before a restore.
+The RPM rule grants local user access and disables USB autosuspend.
+The CLI does not run privileged commands. For an SSH-only host session,
+an administrator must grant access in a separate terminal.
 Do not run `probe` after DDR setup or during SPI programming.
 
 Exit status `0` means that the command completed. Exit status `1` means
@@ -78,7 +119,7 @@ A raw U-Boot component is not a complete recovery image.
 1. Check the local restore plan. Replace each file and hash placeholder.
 
 ```sh
-./bin/bpi-m4-usb-recovery restore \
+bpi-m4-usb-recovery restore \
   --image IMAGE --sha256 IMAGE_SHA256 \
   --backup BACKUP --backup-sha256 BACKUP_SHA256 \
   --header-key KEY --settings hw_setting_2DDR4_2GB_2400.bin \
@@ -107,17 +148,22 @@ ROM status `0` does not prove that flash data are correct. USB readback
 was not performed. The UART boot test confirms that the restored boot
 chain works.
 
-## Maintain
+## Source and checks
 
 `main.go` is the entry point. `internal/usb` contains the CLI, image checks,
 DDR setup, USB transport, and SPI restore code. Tests use files and fake
 USB sessions. `make test` does not access a board.
 Run it after changes to image checks, command frames, or transfer order.
+The RPM checks also test the packaged CLI with synthetic images and
+verify the installed udev rule. No check accesses a board.
 Keep private images, keys, logs, and build output outside source releases.
 
 ## License
 
-BOPOHA code is free for **non-commercial use only** under [LICENSE](LICENSE).
-Commercial use needs prior written permission. This is a source-available
-license. MIT and Go material keep their own terms in `licenses/`.
-Distribute the license notices with the executable.
+BOPOHA code uses [BSD 3-Clause](LICENSE). Commercial use is permitted.
+Keep the copyright notice, license terms, and disclaimer with source and binary copies.
+The USB protocol reference keeps its MIT notice in
+`licenses/RTD-USB-Flasher-MIT.txt`. Go runtime terms remain in
+`licenses/Go-LICENSE.txt` and `licenses/Go-PATENTS.txt`.
+These terms do not license vendor images, header keys, or DDR files.
+Distribute the required license notices with the executable.

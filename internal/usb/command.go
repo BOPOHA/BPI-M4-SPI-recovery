@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-BOPOHA-NonCommercial
+// SPDX-License-Identifier: BSD-3-Clause
 package usb
 
 import (
@@ -14,6 +14,7 @@ const usage = `Usage: bpi-m4-usb-recovery list
        bpi-m4-usb-recovery image-check --image FILE --header-key FILE --sha256 HASH
        bpi-m4-usb-recovery restore --help
        bpi-m4-usb-recovery wait-spi --device /dev/bus/usb/BBB/DDD
+       bpi-m4-usb-recovery --version
 list: identify Realtek 0bda:1195 devices. Do not print serial numbers.
 probe: read standard USB descriptors. No RAM or flash write.
 image-check: check a local SPI image. No USB or board operation.

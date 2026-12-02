@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: BSD-3-Clause
+# Grant the active local user access. Keep the rescue device awake.
+# Replace queued power actions with uaccess, so its ACL still runs after TLP.
+ACTION=="add|change", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0bda", ATTR{idProduct}=="1195", TAG+="uaccess", MODE="0660", ATTR{power/control}="on", RUN{builtin}:="uaccess"

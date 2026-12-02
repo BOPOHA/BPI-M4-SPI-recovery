@@ -10,7 +10,8 @@ identifiers, commands, URLs, and quoted license text exact.
 - The user runs privileged host commands manually. Give the exact command
   and its purpose. Wait for the user to confirm completion.
 - SD-card writes are manual. Never execute a command that flashes an SD card.
-- Build and test this Go tool locally. Do not use COPR.
+- Build and test the Go CLI locally for development.
+- Build RPMs in COPR from Git main with make_srpm. Do not upload a local SRPM.
 - Do not change or commit USB recovery code in `BPI-M4-SPI-tools`.
 - Keep board data private. Do not print serial numbers, MAC addresses,
   eMMC identifiers, or flash contents.
