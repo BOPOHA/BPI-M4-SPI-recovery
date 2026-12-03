@@ -143,9 +143,12 @@ func (s *usbDevice) readSPIStatus(endpoint byte, timeout time.Duration) ([]byte,
 	return s.readBulk(endpoint, 50)
 }
 
+// With SW2 at 1 and UBOOT KEY held, the vendor boot code selects forced USB.
+// In that mode, the NOR field selects SPI. With SW2 at 0 and the key held,
+// the boot code selects NAND. The USB device ID cannot distinguish these states.
 func sendSPIImage(s spiSession, i Interface, p preparedSPI, keyRescue bool, out io.Writer) error {
 	if !keyRescue {
-		return errors.New("key rescue is required: power off, set SW2 to 0, hold the rescue key, connect USB and power, then release the key")
+		return errors.New("key rescue is required: power off, set SW2 to 1, hold UBOOT KEY, connect USB and power, then release the key")
 	}
 	if len(p.image) != spiCapacity || i.Out != 2 || i.In != 0x81 || i.OutPacket != 512 || i.InPacket != 512 {
 		return errors.New("need a complete SPI image and the BPI-M4 bulk endpoints")
@@ -237,7 +240,7 @@ const restoreUsage = `Usage: bpi-m4-usb-recovery restore --image FILE --header-k
        [--write --key-rescue --device /dev/bus/usb/BBB/DDD]
 Without --write: check files and print the plan. No USB or board operation.
 With --write: load DDR settings and restore all 16 MiB of NOR SPI.
-Use --key-rescue only after entry with SW2 at 0 and the rescue key held.
+Use --key-rescue only after entry with SW2 at 1 and UBOOT KEY held.
 USB detection does not prove SPI selection. UART is not required.
 eMMC writes are not supported. USB readback is not available.
 `
@@ -248,7 +251,7 @@ Use only an image from prepare-install. No board backup is required.
 Factory settings will be erased. This new image needs a board boot test.
 Without --write: check files only. No USB or board operation.
 With --write: load DDR settings and program all 16 MiB of NOR SPI.
-Use --key-rescue only after entry with SW2 at 0 and the rescue key held.
+Use --key-rescue only after entry with SW2 at 1 and UBOOT KEY held.
 USB detection does not prove SPI selection. UART is not required.
 eMMC writes are not supported. USB readback is not available.
 `
@@ -273,7 +276,7 @@ func runSPIProgram(args []string, out, errout io.Writer, install bool) int {
 	settingsPath := fs.String("settings", "", "original BPI-M4 2 GiB DDR4 settings file")
 	ram := fs.Int("ram-gib", 0, "physical board RAM; only 2 GiB is supported")
 	write := fs.Bool("write", false, "erase and restore the complete SPI chip")
-	keyRescue := fs.Bool("key-rescue", false, "confirm entry with SW2 at 0 and the rescue key held during power-on")
+	keyRescue := fs.Bool("key-rescue", false, "confirm entry with SW2 at 1 and UBOOT KEY held during power-on")
 	path := fs.String("device", "", "select the current USB device path")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -291,7 +294,7 @@ func runSPIProgram(args []string, out, errout io.Writer, install bool) int {
 	}
 	fail := func(err error) int { fmt.Fprintln(errout, "bpi-m4-usb-recovery:", err); return 1 }
 	if *write && !*keyRescue {
-		return fail(errors.New("--write requires --key-rescue; enter rescue with SW2 at 0 and the key held during power-on"))
+		return fail(errors.New("--write requires --key-rescue; enter rescue with SW2 at 1 and the key held during power-on"))
 	}
 	image, err := readRegularFile(*imagePath, spiCapacity)
 	if err != nil {
@@ -328,7 +331,7 @@ func runSPIProgram(args []string, out, errout io.Writer, install bool) int {
 	} else {
 		fmt.Fprintln(out, "Image and original backup checks passed. Saved ROM, board parameters, DDR, FSBL, and factory area match.")
 	}
-	fmt.Fprintln(out, "Plan: key rescue with SW2 at 0, original 2 GiB DDR4 settings, then the complete 16 MiB SPI write at offset 0.")
+	fmt.Fprintln(out, "Plan: key rescue with SW2 at 1, original 2 GiB DDR4 settings, then the complete 16 MiB SPI write at offset 0.")
 	fmt.Fprintln(out, "The final chunk can erase the full SPI chip. USB cannot confirm the boot mode or read back SPI.\nUse key rescue only. Automatic rescue after a failed boot is not supported by this write command.")
 	if !*write {
 		fmt.Fprintln(out, "Plan only. No USB or board operation.")

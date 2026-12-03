@@ -4,7 +4,7 @@
 %global _buildshell /bin/bash
 
 Name: bpi-m4-spi-recovery
-Version: 1.1.1
+Version: 1.1.2
 Source99: source-revision
 %global source_revision %(cat %{SOURCE99} 2>/dev/null || printf unknown)
 Release: 1.git%{source_revision}%{?dist}
@@ -24,10 +24,6 @@ Requires: dnf5-plugins
 Requires: rpm
 Requires: ca-certificates
 Requires: systemd-udev
-Requires: dnf5
-Requires: dnf5-plugins
-Requires: rpm
-Requires: ca-certificates
 
 %description
 One static Go command for USB SPI installation and recovery on the BPI-M4
@@ -80,6 +76,10 @@ printf 'PASS: native static CLI; image and transfer regressions; packaged CLI ch
 %{_udevrulesdir}/99-bpi-m4-spi-recovery.rules
 
 %changelog
+* Thu Dec 03 2026 Anatolii Vorona <vorona.tolik@gmail.com> - 1.1.2-1
+- Use SW2 at 1 and UBOOT KEY for forced USB entry.
+- Keep UART optional for SPI programming.
+
 * Thu Dec 03 2026 Anatolii Vorona <vorona.tolik@gmail.com> - 1.1.1-1
 - Remove UART input from SPI writes.
 - Require key rescue confirmation before USB access.

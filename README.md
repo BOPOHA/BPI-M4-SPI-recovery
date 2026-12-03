@@ -6,7 +6,7 @@ The board does not need Linux or an SD card during programming.
 Use it on a BPI-M4 with **2 GiB DDR4 RAM** and a 16 MiB NOR chip.
 Other RAM variants and eMMC writes are not supported.
 
-Version **1.1.1 or later** supplies `prepare`, `build`, and `flash`.
+Version **1.1.2 or later** supplies `prepare`, `build`, and `flash`.
 `prepare` downloads checked public vendor files and the latest signed BOPOHA
 firmware RPM, then builds a complete image. `build` selects a `stock` or
 `bopoha` loader from local inputs. `flash` checks and programs that stage.
@@ -14,15 +14,12 @@ No board backup is required. These images erase the factory area.
 The existing `restore` command preserves data from a saved board image.
 USB SPI readback is not available.
 
-**The UBOOT KEY flash test failed.** With SW2 at 0, this key exposed USB
-rescue. The image transfer reached the final command, which returned status
-8. No further reply arrived in five minutes. No SPI readback or boot test
-confirmed the result. INSTALL KEY entry is under test. Do not treat USB
-detection as a confirmed SPI write path.
-
-**Public-file image boot still needs a board test.** Host checks pass for
-both profiles. The recorded USB restore and SD boot test used a saved board
-image. It did not test these new public-file images.
+**The public-file BOPOHA USB write passed on the 2 GiB DDR4 board.**
+With SW2 at 1 and UBOOT KEY held during power-on, the ROM initialized the
+16 MiB Winbond NOR chip and completed the full image transfer with final USB
+status 0. The CLI exited successfully without UART input. A boot check is
+pending. The stock profile has passed host checks; its board boot is untested.
+USB flash readback is not available.
 
 The complete layout is specified in
 [SPI image format](https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/SPI-IMAGE-FORMAT.md).
@@ -41,7 +38,7 @@ bpi-m4-usb-recovery flash --stage ./spi-update/bopoha
 bpi-m4-usb-recovery list
 ```
 
-Require version 1.1.1 or later. The flash command above checks the plan only.
+Require version 1.1.2 or later. The flash command above checks the plan only.
 To write, select the current USB device path and add:
 
 ```sh
@@ -49,7 +46,7 @@ bpi-m4-usb-recovery flash --stage ./spi-update/bopoha \
   --write --key-rescue --device /dev/bus/usb/BBB/DDD
 ```
 
-Enter rescue with SW2 at 0 and the rescue key held during power-on.
+Enter rescue with SW2 at 1 and UBOOT KEY held during power-on.
 Replace the USB path. `--key-rescue` confirms this entry procedure.
 UART is not required. Keep power connected until completion. Then power off, insert the
 matching SD card, set SW2 to 0, disconnect USB data, and test boot.
@@ -74,24 +71,34 @@ Do not give a raw loader component to `install`, `flash`, or `restore`.
 
 ## Enter USB rescue
 
-1. Disconnect board power and USB. Set **SW2 to 0**. Remove the SD card.
-2. Hold the rescue key that you used to enter USB rescue.
-   The tested BOOT key was labeled UBOOT KEY. Its SPI write failed.
-   Do not assume that UBOOT KEY and INSTALL KEY have the same function.
+1. Disconnect board power and USB. Set **SW2 to 1**. Remove the SD card.
+2. Hold **UBOOT KEY** during power-on. Keep SW2 at 1 until programming
+   completes. INSTALL KEY did not enter USB rescue in the board test.
 3. Connect the board USB device port to the computer. Supply board power.
 4. Release the key. Run `bpi-m4-usb-recovery list`.
 5. Use the current device path for `flash --write --key-rescue --device PATH`.
 
-UBOOT KEY entry detected Realtek `0bda:1195`. Its SPI write test failed
-with final status 8. INSTALL KEY entry is under test. USB detection alone does not prove SPI
-selection. The CLI cannot read the active boot mode through USB.
-`--key-rescue` is your confirmation of the physical entry procedure.
+SW2 at 1 with UBOOT KEY held entered forced USB rescue. The board test
+completed SPI programming with final USB status 0. INSTALL KEY started the
+existing SPI loader. SW2 at 0 with UBOOT KEY held selected NAND and returned
+final status 8. USB detection alone does not prove SPI selection.
+The CLI cannot read the active boot mode through USB.
+`--key-rescue` confirms SW2 at 1 and UBOOT KEY held during power-on.
 
 The public boot code uses the host flash-type field in forced USB mode.
 Automatic rescue after a failed SPI or eMMC boot can keep the boot source.
-Do not use automatic rescue or SW2 at 1 for this write command.
+Do not use automatic rescue or SW2 at 0 with UBOOT KEY for this write command.
 A previous attempt selected eMMC and stopped at the first chunk.
 The final erase and program command was not sent.
+
+The board first initializes SPI, then erases and programs all 16 MiB.
+The screenshot shows this operation through optional UART output:
+
+![SPI initialization, chip erase, and image programming](https://raw.githubusercontent.com/BOPOHA/BPI-M4-SPI/main/docs/images/usb-spi-programming.png)
+
+The CLI detects completion from the final USB reply. UART is not required.
+Wait for `The ROM returned status 0 for the complete SPI transfer.` and a
+successful command exit. A boot test is still required.
 
 ## Names
 
