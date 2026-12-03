@@ -29,6 +29,6 @@ func readPendingSPIResult(s spiSession, i Interface, out io.Writer) error {
 		return fmt.Errorf("pending SPI reply: ROM status %d", status)
 	}
 	fmt.Fprintln(out, "The pending SPI transfer returned ROM status 0.")
-	fmt.Fprintln(out, "SPI readback was not performed. A UART boot test must confirm recovery.")
+	fmt.Fprintln(out, "SPI readback was not performed. A boot test must confirm recovery. UART is optional.")
 	return nil
 }

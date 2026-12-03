@@ -14,6 +14,12 @@ No board backup is required. These images erase the factory area.
 The existing `restore` command preserves data from a saved board image.
 USB SPI readback is not available.
 
+**The UBOOT KEY flash test failed.** With SW2 at 0, this key exposed USB
+rescue. The image transfer reached the final command, which returned status
+8. No further reply arrived in five minutes. No SPI readback or boot test
+confirmed the result. INSTALL KEY entry is under test. Do not treat USB
+detection as a confirmed SPI write path.
+
 **Public-file image boot still needs a board test.** Host checks pass for
 both profiles. The recorded USB restore and SD boot test used a saved board
 image. It did not test these new public-file images.
@@ -70,14 +76,14 @@ Do not give a raw loader component to `install`, `flash`, or `restore`.
 
 1. Disconnect board power and USB. Set **SW2 to 0**. Remove the SD card.
 2. Hold the rescue key that you used to enter USB rescue.
-   Board labels can differ. The user called this key BOOT.
+   The tested BOOT key was labeled UBOOT KEY. Its SPI write failed.
    Do not assume that UBOOT KEY and INSTALL KEY have the same function.
 3. Connect the board USB device port to the computer. Supply board power.
 4. Release the key. Run `bpi-m4-usb-recovery list`.
 5. Use the current device path for `flash --write --key-rescue --device PATH`.
 
-The key entry test detected Realtek `0bda:1195`. The SPI write and boot test
-for this entry method are pending. USB detection alone does not prove SPI
+UBOOT KEY entry detected Realtek `0bda:1195`. Its SPI write test failed
+with final status 8. INSTALL KEY entry is under test. USB detection alone does not prove SPI
 selection. The CLI cannot read the active boot mode through USB.
 `--key-rescue` is your confirmation of the physical entry procedure.
 
