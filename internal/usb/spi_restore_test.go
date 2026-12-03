@@ -138,7 +138,7 @@ func TestRestoreSendsExactlyTheWholeImageThenReportsUnverified(t *testing.T) {
 	}
 	s := newFakeSPI(t)
 	var out bytes.Buffer
-	if err := sendSPIImage(s, spiTestInterface(), preparedSPI{image: image}, func() error { return nil }, &out); err != nil {
+	if err := sendSPIImage(s, spiTestInterface(), preparedSPI{image: image}, true, &out); err != nil {
 		t.Fatal(err)
 	}
 	if s.chunk != spiChunks || s.writes != spiChunks*(1+spiChunkSize/spiUSBPiece) || !s.final {
@@ -147,6 +147,9 @@ func TestRestoreSendsExactlyTheWholeImageThenReportsUnverified(t *testing.T) {
 	sum := sha256.Sum256(image)
 	if !bytes.Equal(sum[:], s.total.Sum(nil)) {
 		t.Fatal("USB payload differs from the complete image")
+	}
+	if strings.Contains(out.String(), "UART") {
+		t.Fatal("transfer still requires UART")
 	}
 	if !strings.Contains(out.String(), "SPI readback was not performed") || strings.Contains(out.String(), "recovery passed") {
 		t.Fatal("restore claims verified recovery without readback or a boot test")
@@ -157,7 +160,7 @@ func TestRestoreStopsBeforeFinalOnAnyEarlierFailure(t *testing.T) {
 	for _, failAt := range []int{0, 1, 8, 17, 42 * (1 + spiChunkSize/spiUSBPiece)} {
 		s := newFakeSPI(t)
 		s.failWrite = failAt
-		err := sendSPIImage(s, spiTestInterface(), preparedSPI{image: make([]byte, spiCapacity)}, func() error { return nil }, io.Discard)
+		err := sendSPIImage(s, spiTestInterface(), preparedSPI{image: make([]byte, spiCapacity)}, true, io.Discard)
 		if err == nil || !strings.Contains(err.Error(), "no final erase and program command was sent") || s.final || s.writes != failAt+1 {
 			t.Fatal("a failed transfer was retried or reached the final command")
 		}
@@ -165,7 +168,7 @@ func TestRestoreStopsBeforeFinalOnAnyEarlierFailure(t *testing.T) {
 	for _, failAt := range []int{0, 1, 62} {
 		s := newFakeSPI(t)
 		s.failStatus = failAt
-		err := sendSPIImage(s, spiTestInterface(), preparedSPI{image: make([]byte, spiCapacity)}, func() error { return nil }, io.Discard)
+		err := sendSPIImage(s, spiTestInterface(), preparedSPI{image: make([]byte, spiCapacity)}, true, io.Discard)
 		if err == nil || s.final || s.chunk != failAt+1 {
 			t.Fatal("continued after a failed ROM reply")
 		}
@@ -175,7 +178,7 @@ func TestRestoreStopsBeforeFinalOnAnyEarlierFailure(t *testing.T) {
 func TestFinalFailureRequiresPowerAndDoesNotRetry(t *testing.T) {
 	s := newFakeSPI(t)
 	s.failStatus = spiChunks - 1
-	err := sendSPIImage(s, spiTestInterface(), preparedSPI{image: make([]byte, spiCapacity)}, func() error { return nil }, io.Discard)
+	err := sendSPIImage(s, spiTestInterface(), preparedSPI{image: make([]byte, spiCapacity)}, true, io.Discard)
 	if err == nil || !s.final || s.chunk != spiChunks || !strings.Contains(err.Error(), "keep board power connected") || !strings.Contains(err.Error(), "result is unknown") {
 		t.Fatal("final failure omitted the unknown flash state or power instruction")
 	}
@@ -183,7 +186,7 @@ func TestFinalFailureRequiresPowerAndDoesNotRetry(t *testing.T) {
 
 func TestRestoreRejectsShortImageBeforeAnyUSBTransfer(t *testing.T) {
 	s := newFakeSPI(t)
-	err := sendSPIImage(s, spiTestInterface(), preparedSPI{image: make([]byte, spiCapacity-1)}, func() error { return nil }, io.Discard)
+	err := sendSPIImage(s, spiTestInterface(), preparedSPI{image: make([]byte, spiCapacity-1)}, true, io.Discard)
 	if err == nil || s.writes != 0 {
 		t.Fatal("short SPI image reached USB")
 	}
@@ -217,25 +220,32 @@ func TestRestoreChecksInputsBeforeUSBEnumeration(t *testing.T) {
 	}
 }
 
-func TestUnconfirmedSPIStopsAfterTheFirstChunk(t *testing.T) {
+func TestMissingKeyRescueStopsBeforeUSB(t *testing.T) {
 	s := newFakeSPI(t)
-	err := sendSPIImage(s, spiTestInterface(), preparedSPI{image: make([]byte, spiCapacity)}, func() error { return errors.New("UART shows eMMC") }, io.Discard)
-	if err == nil || s.chunk != 1 || s.final {
-		t.Fatal("unconfirmed SPI mode reached more data or the final command")
+	if err := sendSPIImage(s, spiTestInterface(), preparedSPI{image: make([]byte, spiCapacity)}, false, io.Discard); err == nil || s.writes != 0 {
+		t.Fatal("missing key rescue reached USB")
 	}
-	s = newFakeSPI(t)
-	if err := sendSPIImage(s, spiTestInterface(), preparedSPI{image: make([]byte, spiCapacity)}, nil, io.Discard); err == nil || s.writes != 0 {
-		t.Fatal("missing SPI confirmation function reached USB")
-	}
-}
-
-func TestSPIConfirmationRequiresTheExactUARTObservation(t *testing.T) {
-	for _, line := range []string{"start emmc init.\n", "SPI\n", "", "start spi init."} {
-		if err := confirmSPILine(strings.NewReader(line), io.Discard); err == nil {
-			t.Fatal("accepted missing or wrong UART evidence")
+	var out, errout bytes.Buffer
+	for _, command := range []string{"flash", "install", "restore"} {
+		args := []string{"--write", "--device", "/dev/bus/usb/001/001"}
+		if command == "flash" {
+			args = append(args, "--stage", "missing")
+		} else {
+			args = append(args, "--image", "missing", "--header-key", "missing", "--sha256", "missing", "--settings", "missing", "--ram-gib", "2")
+			if command == "restore" {
+				args = append(args, "--backup", "missing", "--backup-sha256", "missing")
+			}
 		}
-	}
-	if err := confirmSPILine(strings.NewReader("start spi init.\n"), io.Discard); err != nil {
-		t.Fatal(err)
+		out.Reset()
+		errout.Reset()
+		var code int
+		if command == "flash" {
+			code = runFlash(args, &out, &errout)
+		} else {
+			code = runSPIProgram(args, &out, &errout, command == "install")
+		}
+		if code != 1 || !strings.Contains(errout.String(), "--write requires --key-rescue") || out.Len() != 0 {
+			t.Fatalf("%s did not reject missing key rescue before file or USB access: %s", command, errout.String())
+		}
 	}
 }

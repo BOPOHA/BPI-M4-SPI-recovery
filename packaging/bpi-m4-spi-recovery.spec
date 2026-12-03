@@ -4,7 +4,7 @@
 %global _buildshell /bin/bash
 
 Name: bpi-m4-spi-recovery
-Version: 1.1.0
+Version: 1.1.1
 Source99: source-revision
 %global source_revision %(cat %{SOURCE99} 2>/dev/null || printf unknown)
 Release: 1.git%{source_revision}%{?dist}
@@ -38,7 +38,7 @@ image; its factory area is erased. The existing restore command preserves
 saved board data. Public-file image boot still needs a board test.
 The udev rule grants access to the active local user and disables USB
 autosuspend for Realtek 0bda:1195. A write needs an explicit request and
-UART SPI confirmation. Installation does not access the board. No eMMC writes.
+key rescue confirmation. Installation does not access the board. No eMMC writes.
 
 %prep
 %setup -q -n bpi-m4-spi-recovery
@@ -80,6 +80,10 @@ printf 'PASS: native static CLI; image and transfer regressions; packaged CLI ch
 %{_udevrulesdir}/99-bpi-m4-spi-recovery.rules
 
 %changelog
+* Thu Dec 03 2026 Anatolii Vorona <vorona.tolik@gmail.com> - 1.1.1-1
+- Remove UART input from SPI writes.
+- Require key rescue confirmation before USB access.
+
 * Thu Dec 03 2026 Anatolii Vorona <vorona.tolik@gmail.com> - 1.1.0-1
 - Download checked inputs and prepare complete public-file SPI images.
 - Build stock or BOPOHA SPI and flash a checked stage without a board backup.

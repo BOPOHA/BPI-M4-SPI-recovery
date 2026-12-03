@@ -413,10 +413,12 @@ func runWorkflowBuild(args []string, out, errout io.Writer, download bool) int {
 	return 0
 }
 
-const flashUsage = `Usage: bpi-m4-usb-recovery flash --stage DIR [--write --device /dev/bus/usb/BBB/DDD]
+const flashUsage = `Usage: bpi-m4-usb-recovery flash --stage DIR [--write --key-rescue --device /dev/bus/usb/BBB/DDD]
 Check a complete public-file stage from prepare or build. No backup is required.
 Without --write: local checks only. With --write: set up RAM and program all SPI.
-Factory settings will be erased. UART SPI confirmation is required.
+Factory settings will be erased. UART is not required.
+--key-rescue confirms SW2 at 0 and the rescue key held during power-on.
+USB detection alone does not prove SPI selection.
 `
 
 func runFlash(args []string, out, errout io.Writer) int {
@@ -425,6 +427,7 @@ func runFlash(args []string, out, errout io.Writer) int {
 	fs.Usage = func() { fmt.Fprint(errout, flashUsage) }
 	stage := fs.String("stage", "", "stage from prepare or build")
 	write := fs.Bool("write", false, "erase and program the complete SPI chip")
+	keyRescue := fs.Bool("key-rescue", false, "confirm entry with SW2 at 0 and the rescue key held during power-on")
 	device := fs.String("device", "", "current Realtek USB rescue device path")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -437,6 +440,9 @@ func runFlash(args []string, out, errout io.Writer) int {
 		return 1
 	}
 	fail := func(err error) int { fmt.Fprintln(errout, "bpi-m4-usb-recovery:", err); return 1 }
+	if *write && !*keyRescue {
+		return fail(errors.New("--write requires --key-rescue; enter rescue with SW2 at 0 and the key held during power-on"))
+	}
 	manifest, err := readRegularFile(filepath.Join(*stage, "SHA256SUMS"), 4096)
 	if err != nil {
 		return fail(err)
@@ -490,7 +496,7 @@ func runFlash(args []string, out, errout io.Writer) int {
 	// runSPIProgram reads and checks the files again before any board access.
 	command := []string{"--image", filepath.Join(*stage, "TARGET.BIN"), "--sha256", imageHash, "--header-key", filepath.Join(*stage, "header-key.bin"), "--settings", filepath.Join(*stage, "settings.bin"), "--ram-gib", "2"}
 	if *write {
-		command = append(command, "--write", "--device", *device)
+		command = append(command, "--write", "--key-rescue", "--device", *device)
 	}
 	return runSPIProgram(command, out, errout, true)
 }

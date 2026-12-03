@@ -2,7 +2,6 @@
 package usb
 
 import (
-	"bufio"
 	"bytes"
 	"crypto/aes"
 	"encoding/binary"
@@ -11,8 +10,6 @@ import (
 	"fmt"
 	"hash/crc32"
 	"io"
-	"os"
-	"strings"
 	"time"
 )
 
@@ -146,9 +143,9 @@ func (s *usbDevice) readSPIStatus(endpoint byte, timeout time.Duration) ([]byte,
 	return s.readBulk(endpoint, 50)
 }
 
-func sendSPIImage(s spiSession, i Interface, p preparedSPI, confirmSPI func() error, out io.Writer) error {
-	if confirmSPI == nil {
-		return errors.New("SPI initialization confirmation is required before a restore")
+func sendSPIImage(s spiSession, i Interface, p preparedSPI, keyRescue bool, out io.Writer) error {
+	if !keyRescue {
+		return errors.New("key rescue is required: power off, set SW2 to 0, hold the rescue key, connect USB and power, then release the key")
 	}
 	if len(p.image) != spiCapacity || i.Out != 2 || i.In != 0x81 || i.OutPacket != 512 || i.InPacket != 512 {
 		return errors.New("need a complete SPI image and the BPI-M4 bulk endpoints")
@@ -162,7 +159,7 @@ func sendSPIImage(s spiSession, i Interface, p preparedSPI, confirmSPI func() er
 		final := index == spiChunks-1
 		failure := func(err error) error {
 			if final {
-				return fmt.Errorf("final SPI command result is unknown; keep board power connected while UART shows program progress; use wait-spi for the pending reply; do not retry or reset USB: %w", err)
+				return fmt.Errorf("final SPI command result is unknown; keep board power connected; use wait-spi for the pending reply; do not retry or reset USB: %w", err)
 			}
 			return fmt.Errorf("SPI transfer stopped at chunk %d; no final erase and program command was sent; do not retry before a board power cycle: %w", index+1, err)
 		}
@@ -196,10 +193,6 @@ func sendSPIImage(s spiSession, i Interface, p preparedSPI, confirmSPI func() er
 		}
 		if index == 0 {
 			fmt.Fprintln(out, "First chunk accepted. The final erase and program command has not been sent.")
-			fmt.Fprintln(out, "Check UART. It must show start spi init. Stop if it shows start emmc init.")
-			if err := confirmSPI(); err != nil {
-				return failure(err)
-			}
 		}
 		if index == 0 || (index+1)%8 == 0 {
 			fmt.Fprintf(out, "SPI chunk %d of %d: ROM status 0.\n", index+1, spiChunks)
@@ -210,7 +203,10 @@ func sendSPIImage(s spiSession, i Interface, p preparedSPI, confirmSPI func() er
 	return nil
 }
 
-func restoreSPI(d Device, p preparedSPI, out io.Writer) (err error) {
+func restoreSPI(d Device, p preparedSPI, keyRescue bool, out io.Writer) (err error) {
+	if !keyRescue {
+		return errors.New("key rescue is required before USB access")
+	}
 	if err := checkPowerState(d.sysfsPath); err != nil {
 		return err
 	}
@@ -233,36 +229,27 @@ func restoreSPI(d Device, p preparedSPI, out io.Writer) (err error) {
 	if err := initRAM(s, i, p.settings, func() { time.Sleep(1500 * time.Millisecond) }, out); err != nil {
 		return fmt.Errorf("DDR setup failed; no SPI command was sent; power-cycle before another test: %w", err)
 	}
-	return sendSPIImage(s, i, p, func() error { return confirmSPILine(os.Stdin, out) }, out)
-}
-
-// Require a separate UART observation after the first transfer. The NOR field
-// does not override the ROM's active boot source in every rescue state.
-func confirmSPILine(input io.Reader, out io.Writer) error {
-	fmt.Fprintln(out, "After UART confirms SPI initialization, enter: start spi init.")
-	line, err := bufio.NewReader(io.LimitReader(input, 64)).ReadString('\n')
-	if err != nil || strings.TrimSpace(line) != "start spi init." {
-		return errors.New("SPI initialization was not confirmed from UART")
-	}
-	return nil
+	return sendSPIImage(s, i, p, keyRescue, out)
 }
 
 const restoreUsage = `Usage: bpi-m4-usb-recovery restore --image FILE --header-key FILE --sha256 HASH
        --backup FILE --backup-sha256 HASH --settings FILE --ram-gib 2
-       [--write --device /dev/bus/usb/BBB/DDD]
+       [--write --key-rescue --device /dev/bus/usb/BBB/DDD]
 Without --write: check files and print the plan. No USB or board operation.
 With --write: load DDR settings and restore all 16 MiB of NOR SPI.
-UART SPI initialization confirmation is required after the first chunk.
+Use --key-rescue only after entry with SW2 at 0 and the rescue key held.
+USB detection does not prove SPI selection. UART is not required.
 eMMC writes are not supported. USB readback is not available.
 `
 
 const installUsage = `Usage: bpi-m4-usb-recovery install --image FILE --header-key FILE --sha256 HASH
-       --settings FILE --ram-gib 2 [--write --device /dev/bus/usb/BBB/DDD]
+       --settings FILE --ram-gib 2 [--write --key-rescue --device /dev/bus/usb/BBB/DDD]
 Use only an image from prepare-install. No board backup is required.
 Factory settings will be erased. This new image needs a board boot test.
 Without --write: check files only. No USB or board operation.
 With --write: load DDR settings and program all 16 MiB of NOR SPI.
-UART SPI initialization confirmation is required after the first chunk.
+Use --key-rescue only after entry with SW2 at 0 and the rescue key held.
+USB detection does not prove SPI selection. UART is not required.
 eMMC writes are not supported. USB readback is not available.
 `
 
@@ -286,6 +273,7 @@ func runSPIProgram(args []string, out, errout io.Writer, install bool) int {
 	settingsPath := fs.String("settings", "", "original BPI-M4 2 GiB DDR4 settings file")
 	ram := fs.Int("ram-gib", 0, "physical board RAM; only 2 GiB is supported")
 	write := fs.Bool("write", false, "erase and restore the complete SPI chip")
+	keyRescue := fs.Bool("key-rescue", false, "confirm entry with SW2 at 0 and the rescue key held during power-on")
 	path := fs.String("device", "", "select the current USB device path")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -302,6 +290,9 @@ func runSPIProgram(args []string, out, errout io.Writer, install bool) int {
 		return 1
 	}
 	fail := func(err error) int { fmt.Fprintln(errout, "bpi-m4-usb-recovery:", err); return 1 }
+	if *write && !*keyRescue {
+		return fail(errors.New("--write requires --key-rescue; enter rescue with SW2 at 0 and the key held during power-on"))
+	}
 	image, err := readRegularFile(*imagePath, spiCapacity)
 	if err != nil {
 		return fail(err)
@@ -337,8 +328,8 @@ func runSPIProgram(args []string, out, errout io.Writer, install bool) int {
 	} else {
 		fmt.Fprintln(out, "Image and original backup checks passed. Saved ROM, board parameters, DDR, FSBL, and factory area match.")
 	}
-	fmt.Fprintln(out, "Plan: original 2 GiB DDR4 settings, first-chunk UART SPI confirmation, then the complete 16 MiB SPI restore at offset 0.")
-	fmt.Fprintln(out, "The final chunk can erase the full SPI chip. USB readback is unavailable. Stop if UART selects eMMC.")
+	fmt.Fprintln(out, "Plan: key rescue with SW2 at 0, original 2 GiB DDR4 settings, then the complete 16 MiB SPI write at offset 0.")
+	fmt.Fprintln(out, "The final chunk can erase the full SPI chip. USB cannot confirm the boot mode or read back SPI.\nUse key rescue only. Automatic rescue after a failed boot is not supported by this write command.")
 	if !*write {
 		fmt.Fprintln(out, "Plan only. No USB or board operation.")
 		return 0
@@ -357,7 +348,7 @@ func runSPIProgram(args []string, out, errout io.Writer, install bool) int {
 		return fail(errors.New("the selected Realtek rescue device is not connected"))
 	}
 	fmt.Fprintf(out, "USB: 0bda:1195 %s\n", d.Path)
-	if err := restoreSPI(*d, p, out); err != nil {
+	if err := restoreSPI(*d, p, *keyRescue, out); err != nil {
 		return fail(err)
 	}
 	return 0

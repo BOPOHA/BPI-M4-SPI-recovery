@@ -6,7 +6,7 @@ The board does not need Linux or an SD card during programming.
 Use it on a BPI-M4 with **2 GiB DDR4 RAM** and a 16 MiB NOR chip.
 Other RAM variants and eMMC writes are not supported.
 
-Version **1.1.0 or later** supplies `prepare`, `build`, and `flash`.
+Version **1.1.1 or later** supplies `prepare`, `build`, and `flash`.
 `prepare` downloads checked public vendor files and the latest signed BOPOHA
 firmware RPM, then builds a complete image. `build` selects a `stock` or
 `bopoha` loader from local inputs. `flash` checks and programs that stage.
@@ -35,16 +35,17 @@ bpi-m4-usb-recovery flash --stage ./spi-update/bopoha
 bpi-m4-usb-recovery list
 ```
 
-Require version 1.1.0 or later. The flash command above checks the plan only.
+Require version 1.1.1 or later. The flash command above checks the plan only.
 To write, select the current USB device path and add:
 
 ```sh
 bpi-m4-usb-recovery flash --stage ./spi-update/bopoha \
-  --write --device /dev/bus/usb/BBB/DDD
+  --write --key-rescue --device /dev/bus/usb/BBB/DDD
 ```
 
-Replace the USB path. Confirm `start spi init.` through UART after the first
-chunk. Keep power connected until completion. Then power off, insert the
+Enter rescue with SW2 at 0 and the rescue key held during power-on.
+Replace the USB path. `--key-rescue` confirms this entry procedure.
+UART is not required. Keep power connected until completion. Then power off, insert the
 matching SD card, set SW2 to 0, disconnect USB data, and test boot.
 Use a new work directory for each later update.
 
@@ -65,15 +66,26 @@ and `restore` to preserve saved factory settings or restore exact saved
 contents. `prepare-install` and `install` remain available for manual inputs.
 Do not give a raw loader component to `install`, `flash`, or `restore`.
 
-**SW2 at 1 exposes USB rescue, but SPI programming in that mode is untested.**
-A USB descriptor probe passed at SW2 position 1. It sent no Realtek command
-and wrote no RAM or flash. The confirmed SPI write test used a failed board
-with SW2 at 0, without the BOOT key held.
-Removing an SD card alone does not establish rescue mode.
-Use the [Linux MTD updater](https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/SPI-INSTALL.md)
-on a working board if SPI rescue is unavailable. Do not erase a working
-loader to force rescue. SPI programming at SW2 position 1 still needs a test. At either position,
-the CLI requires UART confirmation of SPI initialization before it continues.
+## Enter USB rescue
+
+1. Disconnect board power and USB. Set **SW2 to 0**. Remove the SD card.
+2. Hold the rescue key that you used to enter USB rescue.
+   Board labels can differ. The user called this key BOOT.
+   Do not assume that UBOOT KEY and INSTALL KEY have the same function.
+3. Connect the board USB device port to the computer. Supply board power.
+4. Release the key. Run `bpi-m4-usb-recovery list`.
+5. Use the current device path for `flash --write --key-rescue --device PATH`.
+
+The key entry test detected Realtek `0bda:1195`. The SPI write and boot test
+for this entry method are pending. USB detection alone does not prove SPI
+selection. The CLI cannot read the active boot mode through USB.
+`--key-rescue` is your confirmation of the physical entry procedure.
+
+The public boot code uses the host flash-type field in forced USB mode.
+Automatic rescue after a failed SPI or eMMC boot can keep the boot source.
+Do not use automatic rescue or SW2 at 1 for this write command.
+A previous attempt selected eMMC and stopped at the first chunk.
+The final erase and program command was not sent.
 
 ## Names
 
@@ -157,14 +169,14 @@ Use `./bin/bpi-m4-usb-recovery` instead of `bpi-m4-usb-recovery` for a local bui
 | `prepare --output NEW_DIR [--profile bopoha\|stock]` | Download checked public inputs and build a complete stage. No board access. |
 | `build --work DIR --profile stock` | Build the stock loader stage from local inputs. No board access. |
 | `flash --stage DIR` | Check all stage files and the complete image. No board access. |
-| `flash --stage DIR --write --device PATH` | Set up RAM, then erase and program all SPI. |
+| `flash --stage DIR --write --key-rescue --device PATH` | Set up RAM, then erase and program all SPI. |
 | `prepare-install --help` | Show public-file image preparation arguments. |
 | `prepare-install ...` | Build an image from checked public components and packed BOPOHA U-Boot. Local files only. |
 | `install ...` | Check a public-file image and an erased factory area. No board access. |
-| `install ... --write --device PATH` | Set up RAM, then erase and program all SPI. No backup required. |
+| `install ... --write --key-rescue --device PATH` | Set up RAM, then erase and program all SPI. No backup required. |
 | `restore --help` | Show the restore arguments. |
 | `restore ...` | Check files and print the plan. No board access. |
-| `restore ... --write --device PATH` | Load DDR settings into RAM, then erase and program all SPI. |
+| `restore ... --write --key-rescue --device PATH` | Load DDR settings into RAM, then erase and program all SPI. |
 | `wait-spi --device PATH` | Read a pending SPI reply. No RAM or flash command. |
 
 Use the current USB path from `list`. Device paths change after reconnect.
@@ -218,25 +230,16 @@ bpi-m4-usb-recovery restore \
   --ram-gib 2
 ```
 
-2. Disconnect board power and USB. Set **SW2 to 0** for SPI/Linux boot.
-   Remove the SD card. Connect UART at 115200 baud, 8N1.
-   Connect the board's USB device connection and board power.
-   The tested failed board entered rescue automatically with SW2 at 0.
-   Run `list` to get the current device path. If no `0bda:1195` device appears,
-   stop and check the cable, power, and rescue state. Do not change SW2 to 1.
-3. Run the same restore command with `--write --device PATH` added.
+2. Use the [key entry procedure](#enter-usb-rescue). Run `list` to get the
+   current device path. UART is optional.
+3. Run the same restore command with `--write --key-rescue --device PATH` added.
    This command can erase the complete SPI chip. Keep power connected.
-4. After the first chunk, check UART. It must show `start spi init.` and
-   successful initialization of the 16 MiB NOR chip. Enter exactly
-   `start spi init.` in the CLI terminal to continue. If UART shows
-   `start emmc init.`, stop. Do not confirm the SPI prompt.
-5. Wait for `W_S done.` on UART and the final USB reply. The CLI allows
-   15 minutes for that reply. The ROM can continue programming after a
-   host timeout. Do not reset, disconnect power, or repeat the write while
-   UART shows progress. Use `wait-spi --device PATH` to read a pending reply.
-6. After programming completes, power off. Insert the prepared SD card.
-   Keep SW2 at 0. Disconnect USB data and power on. Check the UART login
-   prompt to confirm boot from SD.
+4. Wait for the final USB reply. The CLI allows 15 minutes for that reply.
+   Do not reset, disconnect power, or repeat the write after a final timeout.
+   Use `wait-spi --device PATH` to read a pending reply.
+5. After programming completes, power off. Insert the prepared SD card.
+   Keep SW2 at 0. Disconnect USB data and power on. Check Linux login to
+   confirm boot from SD. Use a display, network login, or optional UART.
 
 The USB operation programs the complete chip. It does not use the Linux
 updater's changed-block method.
