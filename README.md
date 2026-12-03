@@ -27,79 +27,78 @@ The complete layout is specified in
 
 ## Install or update BOPOHA SPI
 
-Follow [USB SPI installation](https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/USB-SPI-INSTALL.md)
-for all requirements and exact host commands.
+Use **CLI 1.1.2 or later** on a Fedora 45 computer. Have a USB data cable
+and stable board power. No SD card, UART adapter, or board backup is required
+to flash SPI. The public-file image erases the SPI factory area.
 
-Install the latest `bpi-m4-spi-recovery` RPM from COPR. Then run:
+Install or upgrade the [host RPM](#install-the-host-rpm), then prepare the
+latest firmware:
 
 ```sh
-bpi-m4-usb-recovery --version
-bpi-m4-usb-recovery prepare --output ./spi-update
-bpi-m4-usb-recovery flash --stage ./spi-update/bopoha
+usb_work="$HOME/bpi-m4-spi-$(date +%Y%m%d-%H%M%S)"
+bpi-m4-usb-recovery prepare --output "$usb_work"
+```
+
+Download, extraction, checks, and image assembly are automatic.
+Use a new directory for each later update.
+
+Enter USB rescue:
+
+1. Disconnect board power and USB. Remove the SD card.
+2. Set **SW2 to 1**. Hold **UBOOT KEY**.
+3. Connect the board USB device port to the computer. Supply board power.
+4. Release the key. Keep SW2 at 1 until programming completes.
+
+Get the current device path:
+
+```sh
 bpi-m4-usb-recovery list
 ```
 
-Require version 1.1.2 or later. The flash command above checks the plan only.
-To write, select the current USB device path and add:
+Require Realtek `0bda:1195`. Replace the placeholder with its current path:
 
 ```sh
-bpi-m4-usb-recovery flash --stage ./spi-update/bopoha \
-  --write --key-rescue --device /dev/bus/usb/BBB/DDD
+usb_device='/dev/bus/usb/BBB/DDD'
+bpi-m4-usb-recovery flash --stage "$usb_work/bopoha" \
+  --write --key-rescue --device "$usb_device"
 ```
 
-Enter rescue with SW2 at 1 and UBOOT KEY held during power-on.
-Replace the USB path. `--key-rescue` confirms this entry procedure.
-UART is not required. Keep power connected until completion. Then power off, insert the
-matching SD card, set SW2 to 0, disconnect USB data, and test boot.
-Use a new work directory for each later update.
+`--key-rescue` confirms the entry steps above. The CLI checks the files,
+sets up RAM, and programs all SPI. No UART input is required.
+Keep power and USB connected. Wait for this message and successful exit:
 
-To build the stock loader from the same downloaded inputs:
-
-```sh
-bpi-m4-usb-recovery build --work ./spi-update --profile stock
-bpi-m4-usb-recovery flash --stage ./spi-update/stock
+```text
+The ROM returned status 0 for the complete SPI transfer.
 ```
 
+Then power off. Set **SW2 to 0**, insert the matching BOPOHA SD card,
+disconnect USB data, and boot without holding a key. Check Linux login.
+For the next update, repeat this procedure with a new work directory.
+
+See [USB SPI installation](https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/USB-SPI-INSTALL.md)
+for host setup and timeout instructions.
+
+## Optional profiles and reference
+
+These are not required for a normal BOPOHA update.
+`flash --stage DIR` without write options checks local files only.
+The write command performs those checks automatically.
+
+Use `build --work "$usb_work" --profile stock` for the stock vendor loader.
+Its stage is `$usb_work/stock`. Stock uses the original two-stage SD boot
+path. Its board boot is untested. Neither profile installs Linux.
 For a stock-only download, use `prepare --profile stock --output NEW_DIR`.
-Stock uses vendor U-Boot for the original two-stage SD path. BOPOHA uses its
-own SD boot path. Neither profile installs a kernel. Kernel versions such
-as 5.9 and 7.x belong to the SD system, not to an SPI profile.
 
-Use the [backup reference](https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/USB-SPI-REFERENCE.md)
-and `restore` to preserve saved factory settings or restore exact saved
-contents. `prepare-install` and `install` remain available for manual inputs.
-Do not give a raw loader component to `install`, `flash`, or `restore`.
+Use the [USB reference](https://github.com/BOPOHA/BPI-M4-SPI/blob/main/docs/USB-SPI-REFERENCE.md)
+for a same-board backup restore, boot mode details, and failed test records.
+`prepare-install` and `install` are available for manual inputs.
 
-## Enter USB rescue
-
-1. Disconnect board power and USB. Set **SW2 to 1**. Remove the SD card.
-2. Hold **UBOOT KEY** during power-on. Keep SW2 at 1 until programming
-   completes. INSTALL KEY did not enter USB rescue in the board test.
-3. Connect the board USB device port to the computer. Supply board power.
-4. Release the key. Run `bpi-m4-usb-recovery list`.
-5. Use the current device path for `flash --write --key-rescue --device PATH`.
-
-SW2 at 1 with UBOOT KEY held entered forced USB rescue. The board test
-completed SPI programming with final USB status 0. INSTALL KEY started the
-existing SPI loader. SW2 at 0 with UBOOT KEY held selected NAND and returned
-final status 8. USB detection alone does not prove SPI selection.
-The CLI cannot read the active boot mode through USB.
-`--key-rescue` confirms SW2 at 1 and UBOOT KEY held during power-on.
-
-The public boot code uses the host flash-type field in forced USB mode.
-Automatic rescue after a failed SPI or eMMC boot can keep the boot source.
-Do not use automatic rescue or SW2 at 0 with UBOOT KEY for this write command.
-A previous attempt selected eMMC and stopped at the first chunk.
-The final erase and program command was not sent.
-
-The board first initializes SPI, then erases and programs all 16 MiB.
-The screenshot shows this operation through optional UART output:
+The board initializes SPI, then erases and programs all 16 MiB.
+This optional UART view shows the operation inside the board:
 
 ![SPI initialization, chip erase, and image programming](https://raw.githubusercontent.com/BOPOHA/BPI-M4-SPI/main/docs/images/usb-spi-programming.png)
 
-The CLI detects completion from the final USB reply. UART is not required.
-Wait for `The ROM returned status 0 for the complete SPI transfer.` and a
-successful command exit. A boot test is still required.
+The CLI detects completion through USB. UART is not required.
 
 ## Names
 
