@@ -243,7 +243,7 @@ bpi-m4-usb-recovery restore \
   --ram-gib 2
 ```
 
-2. Use the [key entry procedure](#enter-usb-rescue). Run `list` to get the
+2. Use the [key entry procedure](#install-or-update-bopoha-spi). Run `list` to get the
    current device path. UART is optional.
 3. Run the same restore command with `--write --key-rescue --device PATH` added.
    This command can erase the complete SPI chip. Keep power connected.
