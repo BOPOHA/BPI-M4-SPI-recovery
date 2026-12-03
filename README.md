@@ -17,8 +17,9 @@ USB SPI readback is not available.
 **The public-file BOPOHA USB write passed on the 2 GiB DDR4 board.**
 With SW2 at 1 and UBOOT KEY held during power-on, the ROM initialized the
 16 MiB Winbond NOR chip and completed the full image transfer with final USB
-status 0. The CLI exited successfully without UART input. A boot check is
-pending. The stock profile has passed host checks; its board boot is untested.
+status 0. The CLI exited successfully without UART input. After power-on
+with SW2 at 0, U-Boot reported revision `d1ff8e73fd12` and 2 GiB RAM.
+The SPI boot check passed without an SD card. The stock profile has passed host checks; its board boot is untested.
 USB flash readback is not available.
 
 The complete layout is specified in
